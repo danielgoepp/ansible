@@ -1,0 +1,19 @@
+---
+# Defaults for common role
+
+# Shell tooling installed by tasks/shell.yaml. Binaries come from GitHub
+# releases because the distro packages are missing (starship) or years old
+# (zoxide/fzf on Debian 12). Bump a version here and re-run to upgrade.
+shell_starship_version: "1.27.0"
+shell_zoxide_version: "0.11.0"
+shell_fzf_version: "0.75.0"
+
+# Versioned install root; /usr/local/bin/<tool> symlinks into it
+shell_tools_dir: /opt/shell-tools
+
+# Users that get the zinit/starship zsh config
+shell_users:
+  - name: root
+    home: /root
+  - name: dang
+    home: /home/dang

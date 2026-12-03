@@ -9,11 +9,6 @@
   become: true
   become_user: dang
 
-- name: Configure oh-my-zsh for dang
-  ansible.builtin.import_tasks: oh-my-zsh.yaml
-  become: true
-  become_user: dang
-
 - name: Setup user settings (git and vim)
   ansible.builtin.import_tasks: user.yaml
   become: true

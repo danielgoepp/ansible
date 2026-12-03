@@ -216,6 +216,22 @@ ansible-playbook playbooks/ops-cleanup-kernels.yaml -l dev
 ansible-playbook playbooks/ops-cleanup-kernels.yaml -e kernel_cleanup_min_major=8
 ```
 
+### Shell Environment
+
+Sets up zsh with [zinit](https://github.com/zdharma-continuum/zinit),
+[Starship](https://starship.rs/), [zoxide](https://github.com/ajeetdsouza/zoxide)
+and [fzf](https://github.com/junegunn/fzf) for `root` and `dang`, and removes
+any oh-my-zsh install. The common role runs this as part of a normal run; this
+playbook runs only the shell part.
+
+```bash
+ansible-playbook playbooks/ops-configure-shell.yaml
+ansible-playbook playbooks/ops-configure-shell.yaml -l morgspi
+
+# Upgrade a tool (or bump the default in roles/common/defaults/main.yml)
+ansible-playbook playbooks/ops-configure-shell.yaml -e shell_fzf_version=<version>
+```
+
 ### Supporting Operations
 
 ```bash

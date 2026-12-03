@@ -188,7 +188,7 @@ when: ansible_hostname != 'adambalm'
 
 - Creates `dang` user with sudo privileges (NOPASSWD)
 - SSH public key deployment
-- Shell configuration (zsh + oh-my-zsh)
+- Shell configuration (zsh + zinit, starship, zoxide, fzf)
 
 ### Access Control
 

@@ -1,0 +1,80 @@
+---
+# zsh shell environment: zinit + starship + zoxide + fzf
+# Replaces oh-my-zsh (removed for every user in shell_users).
+# Also runnable on its own: playbooks/ops-configure-shell.yaml
+
+- name: Install zsh and git
+  ansible.builtin.apt:
+    name:
+      - zsh
+      - git
+    state: present
+
+- name: Set login shell to zsh
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    shell: /usr/bin/zsh
+  loop: "{{ shell_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Check architecture is supported
+  ansible.builtin.assert:
+    that: ansible_architecture in shell_arch_map
+    fail_msg: "No shell tool release mapping for {{ ansible_architecture }}"
+    quiet: true
+
+- name: Set shell tool download list
+  ansible.builtin.set_fact:
+    shell_tools:
+      - name: starship
+        version: "{{ shell_starship_version }}"
+        url: >-
+          https://github.com/starship/starship/releases/download/v{{ shell_starship_version }}/starship-{{
+          shell_arch_map[ansible_architecture].starship }}.tar.gz
+      - name: zoxide
+        version: "{{ shell_zoxide_version }}"
+        url: >-
+          https://github.com/ajeetdsouza/zoxide/releases/download/v{{ shell_zoxide_version }}/zoxide-{{
+          shell_zoxide_version }}-{{ shell_arch_map[ansible_architecture].zoxide }}.tar.gz
+      - name: fzf
+        version: "{{ shell_fzf_version }}"
+        url: >-
+          https://github.com/junegunn/fzf/releases/download/v{{ shell_fzf_version }}/fzf-{{
+          shell_fzf_version }}-{{ shell_arch_map[ansible_architecture].fzf }}.tar.gz
+
+- name: Create versioned shell tool directories
+  ansible.builtin.file:
+    path: "{{ shell_tools_dir }}/{{ item.name }}-{{ item.version }}"
+    state: directory
+    mode: '0755'
+  loop: "{{ shell_tools }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+- name: Download and extract shell tools
+  ansible.builtin.unarchive:
+    src: "{{ item.url }}"
+    dest: "{{ shell_tools_dir }}/{{ item.name }}-{{ item.version }}"
+    remote_src: true
+    creates: "{{ shell_tools_dir }}/{{ item.name }}-{{ item.version }}/{{ item.name }}"
+  loop: "{{ shell_tools }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+- name: Link shell tools into /usr/local/bin
+  ansible.builtin.file:
+    src: "{{ shell_tools_dir }}/{{ item.name }}-{{ item.version }}/{{ item.name }}"
+    dest: "/usr/local/bin/{{ item.name }}"
+    state: link
+    force: true
+  loop: "{{ shell_tools }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+- name: Configure zsh for each user
+  ansible.builtin.include_tasks: shell-user.yaml
+  loop: "{{ shell_users }}"
+  loop_control:
+    loop_var: shell_user
+    label: "{{ shell_user.name }}"

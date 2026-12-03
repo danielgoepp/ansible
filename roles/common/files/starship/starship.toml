@@ -1,0 +1,53 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+# Same as the Mac config, plus user@host (always shown, root in red)
+
+format = """
+[┌](bold green)$time $username$hostname$directory$git_branch$git_status$kubernetes$python
+[└─](bold green)$character """
+
+[time]
+disabled = false
+format = '[$time]($style) '
+time_format = '%Y-%m-%d %H:%M:%S'
+style = 'bold dimmed white'
+
+[username]
+show_always = true
+format = '[$user]($style)'
+style_user = 'bold yellow'
+style_root = 'bold red'
+
+[hostname]
+ssh_only = false
+format = '[@$hostname]($style) '
+style = 'bold yellow'
+
+[directory]
+style = 'bold cyan'
+truncation_length = 4
+truncate_to_repo = true
+
+[git_branch]
+format = '[$symbol$branch]($style) '
+style = 'bold purple'
+
+[git_status]
+format = '[$all_status$ahead_behind]($style) '
+style = 'bold red'
+
+[kubernetes]
+disabled = false
+format = '[⎈ $context( \($namespace\))]($style) '
+style = 'bold blue'
+detect_files = ['Dockerfile', 'docker-compose.yml']
+detect_extensions = ['yaml', 'yml']
+
+[python]
+disabled = false
+format = '[($virtualenv )]($style)'
+style = 'bold yellow'
+
+[character]
+success_symbol = '[❯](bold green)'
+error_symbol = '[❯](bold red)'

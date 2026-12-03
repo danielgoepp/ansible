@@ -35,20 +35,8 @@
   ansible.builtin.include_tasks: packages.yaml
   when: inventory_hostname not in groups['pve']
 
-- name: Change root shell to zsh
-  ansible.builtin.user:
-    name: root
-    shell: /usr/bin/zsh
-  when: inventory_hostname not in groups['pve']
-
-- name: Change dang user shell to zsh
-  ansible.builtin.user:
-    name: dang
-    shell: /usr/bin/zsh
-  when: inventory_hostname not in groups['pve']
-
-- name: Configure oh-my-zsh
-  ansible.builtin.include_tasks: oh-my-zsh.yaml
+- name: Configure zsh shell environment (zinit + starship + zoxide + fzf)
+  ansible.builtin.include_tasks: shell.yaml
   when: inventory_hostname not in groups['pve']
 
 - name: Mount SMB shares

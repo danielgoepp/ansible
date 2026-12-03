@@ -1,0 +1,64 @@
+---
+# Per-user zsh config. Called from shell.yaml with loop_var shell_user
+# (name, home).
+
+- name: Remove oh-my-zsh ({{ shell_user.name }})
+  ansible.builtin.file:
+    path: "{{ shell_user.home }}/.oh-my-zsh"
+    state: absent
+
+- name: Find oh-my-zsh leftovers ({{ shell_user.name }})
+  ansible.builtin.find:
+    paths: "{{ shell_user.home }}"
+    patterns:
+      - '.zcompdump-*'  # OMZ's host-suffixed dumps; compinit uses plain .zcompdump
+      - '.zshrc.pre-oh-my-zsh*'
+      - '.zshrc.omz-uninstalled-*'
+    hidden: true
+    file_type: file
+  register: shell_omz_leftovers
+
+- name: Remove oh-my-zsh leftovers ({{ shell_user.name }})
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ shell_omz_leftovers.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Create zinit directory ({{ shell_user.name }})
+  ansible.builtin.file:
+    path: "{{ shell_user.home }}/.local/share/zinit"
+    state: directory
+    owner: "{{ shell_user.name }}"
+    mode: '0700'
+  become: true
+
+- name: Clone zinit ({{ shell_user.name }})  # noqa: latest[git]
+  ansible.builtin.git:
+    repo: https://github.com/zdharma-continuum/zinit.git
+    dest: "{{ shell_user.home }}/.local/share/zinit/zinit.git"
+    update: false  # zinit updates itself with `zinit self-update`
+  become: true
+  become_user: "{{ shell_user.name }}"
+
+- name: Deploy .zshrc ({{ shell_user.name }})
+  ansible.builtin.template:
+    src: zshrc.j2
+    dest: "{{ shell_user.home }}/.zshrc"
+    owner: "{{ shell_user.name }}"
+    mode: '0644'
+
+- name: Create .config directory ({{ shell_user.name }})
+  ansible.builtin.file:
+    path: "{{ shell_user.home }}/.config"
+    state: directory
+    owner: "{{ shell_user.name }}"
+    mode: '0755'
+
+- name: Deploy starship config ({{ shell_user.name }})
+  ansible.builtin.copy:
+    src: starship/starship.toml
+    dest: "{{ shell_user.home }}/.config/starship.toml"
+    owner: "{{ shell_user.name }}"
+    mode: '0644'

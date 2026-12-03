@@ -1,0 +1,56 @@
+# {{ ansible_managed }}
+# zsh: zinit + starship + zoxide + fzf (no oh-my-zsh framework)
+
+export PATH="$HOME/.local/bin:$PATH"
+
+### History (Debian/Ubuntu ship no zsh history defaults)
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=50000
+SAVEHIST=10000
+setopt extended_history hist_expire_dups_first hist_ignore_dups hist_ignore_space hist_verify share_history
+
+bindkey -e
+
+### Zinit (cloned by Ansible; bootstrap here only as a fallback)
+ZINIT_HOME="$HOME/.local/share/zinit/zinit.git"
+if [[ ! -f $ZINIT_HOME/zinit.zsh ]]; then
+    command mkdir -p "${ZINIT_HOME:h}" && command chmod g-rwX "${ZINIT_HOME:h}"
+    command git clone https://github.com/zdharma-continuum/zinit "$ZINIT_HOME"
+fi
+source "$ZINIT_HOME/zinit.zsh"
+autoload -Uz _zinit
+(( ${+_comps} )) && _comps[zinit]=_zinit
+
+### Completion system (must load before completion-dependent plugins)
+autoload -Uz compinit && compinit
+
+### Oh My Zsh plugin snippets (aliases + completions only, no OMZ framework)
+zinit ice wait lucid
+zinit snippet OMZP::git
+
+zinit ice wait lucid
+zinit snippet OMZP::kubectl
+
+### Autocomplete / interactive UX
+zinit ice wait lucid atload'_zsh_autosuggest_start'
+zinit light zsh-users/zsh-autosuggestions
+
+zinit ice wait lucid
+zinit light zsh-users/zsh-completions
+
+zinit ice wait lucid
+zinit light Aloxaf/fzf-tab
+
+# syntax highlighting must be one of the last plugins loaded
+zinit ice wait lucid atinit'zicompinit; zicdreplay'
+zinit light zdharma-continuum/fast-syntax-highlighting
+
+### Prompt, smarter cd, fuzzy finder
+eval "$(starship init zsh)"
+eval "$(zoxide init zsh)"
+source <(fzf --zsh)
+
+### Aliases
+alias ls='ls --color=auto'
+alias grep='grep --color=auto'
+alias ll='ls -al'

@@ -1,0 +1,22 @@
+---
+# Configure the zsh environment (zinit + starship + zoxide + fzf) and remove
+# oh-my-zsh, without running the rest of the common role. The common role runs
+# the same tasks (roles/common/tasks/shell.yaml) as part of a normal run.
+#
+# Usage:
+#   Local:  ansible-playbook playbooks/ops-configure-shell.yaml
+#           ansible-playbook playbooks/ops-configure-shell.yaml -l morgspi
+#           ansible-playbook playbooks/ops-configure-shell.yaml --check --diff
+#   AWX:    Run as job template (no additional configuration required)
+#
+# Upgrade a tool by overriding its version, e.g. -e shell_fzf_version=0.76.0
+# (or bump the default in roles/common/defaults/main.yml).
+
+- name: Configure zsh shell environment
+  hosts: "ubuntu:rpi:k3s_prod:lxc"
+  become: true
+  tasks:
+    - name: Configure shell
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: shell.yaml
