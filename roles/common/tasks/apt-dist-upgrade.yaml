@@ -38,6 +38,9 @@
     autoclean: true
     autoremove: true
 
+- name: Update zinit
+  ansible.builtin.import_tasks: zinit-update.yaml
+
 - name: Check if reboot is required
   ansible.builtin.stat:
     path: /var/run/reboot-required

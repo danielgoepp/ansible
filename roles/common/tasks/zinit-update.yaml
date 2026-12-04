@@ -1,0 +1,28 @@
+---
+# Best-effort zinit self-update for each user in shell_users that has zinit
+# installed (skips hosts without it, e.g. PVE). Imported by apt-dist-upgrade.yaml.
+# A failure here (e.g. GitHub unreachable) must not stop the upgrade.
+
+- name: Check for zinit installs
+  ansible.builtin.stat:
+    path: "{{ item.home }}/.local/share/zinit/zinit.git/zinit.zsh"
+  loop: "{{ shell_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: common_zinit_installs
+
+- name: Zinit self-update
+  ansible.builtin.command:
+    cmd: zsh -c 'source "$HOME/.local/share/zinit/zinit.git/zinit.zsh" && zinit self-update'
+    chdir: /tmp
+  become: true
+  become_user: "{{ item.item.name }}"
+  environment:
+    HOME: "{{ item.item.home }}"
+    TERM: dumb
+  loop: "{{ common_zinit_installs.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  register: common_zinit_self_update
+  changed_when: "'Already up to date' not in common_zinit_self_update.stdout"
+  ignore_errors: true

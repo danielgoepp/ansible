@@ -40,8 +40,8 @@ hardcoded list — excludes this pair's k3s VM and, on the opnsense pair,
 opnsense itself) → operator pause to confirm the discovered shutdown list
 (only shown when the list is non-empty) → shut them down → drain →
 post-drain pod snapshot + operator pause → apt dist-upgrade on the k3s VM
-(followed by a best-effort `zinit self-update` for root and dang; failures are
-ignored) →
+(includes a best-effort `zinit self-update`; see
+[Shell Environment](#shell-environment)) →
 in-place k3s install (no `--server` flag, upgrade only; skipped entirely when
 `k3s_target_version` is not set) → shutdown VM →
 operator pause before PVE upgrade → apt dist-upgrade + reboot PVE →
@@ -150,6 +150,11 @@ history options itself because Debian/Ubuntu ship no zsh history defaults. The
 starship config adds `user@host` to the Mac format. zinit fetches its plugins
 on each user's first interactive login. The standalone playbook is safe on
 hosts where the full common role must not run.
+
+`apt-dist-upgrade.yaml` imports `zinit-update.yaml`, a best-effort
+`zinit self-update` for each `shell_users` entry that has zinit installed (PVE
+hosts skip it); failures are ignored. Every dist-upgrade path gets it:
+`apt_dist_upgrade=true`, `ops-upgrade-server.yaml`, and the cluster upgrade.
 
 ## Architecture
 
