@@ -1,7 +1,6 @@
 ---
-# zsh shell environment: zinit + starship + zoxide + fzf
-# Replaces oh-my-zsh (removed for every user in shell_users).
-# Also runnable on its own: playbooks/ops-configure-shell.yaml
+# zsh shell environment: zinit + starship + zoxide + fzf for every user in
+# shell_users. Also runnable on its own: playbooks/ops-configure-shell.yaml
 
 - name: Install zsh and git
   ansible.builtin.apt:

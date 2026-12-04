@@ -220,9 +220,8 @@ ansible-playbook playbooks/ops-cleanup-kernels.yaml -e kernel_cleanup_min_major=
 
 Sets up zsh with [zinit](https://github.com/zdharma-continuum/zinit),
 [Starship](https://starship.rs/), [zoxide](https://github.com/ajeetdsouza/zoxide)
-and [fzf](https://github.com/junegunn/fzf) for `root` and `dang`, and removes
-any oh-my-zsh install. The common role runs this as part of a normal run; this
-playbook runs only the shell part.
+and [fzf](https://github.com/junegunn/fzf) for `root` and `dang`. The common
+role runs this as part of a normal run; this playbook runs only the shell part.
 
 ```bash
 ansible-playbook playbooks/ops-configure-shell.yaml

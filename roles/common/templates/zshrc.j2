@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# zsh: zinit + starship + zoxide + fzf (no oh-my-zsh framework)
+# zsh: zinit + starship + zoxide + fzf
 
 export PATH="$HOME/.local/bin:$PATH"
 
@@ -24,7 +24,7 @@ autoload -Uz _zinit
 ### Completion system (must load before completion-dependent plugins)
 autoload -Uz compinit && compinit
 
-### Oh My Zsh plugin snippets (aliases + completions only, no OMZ framework)
+### git and kubectl alias + completion snippets
 zinit ice wait lucid
 zinit snippet OMZP::git
 

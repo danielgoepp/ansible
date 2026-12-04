@@ -2,30 +2,6 @@
 # Per-user zsh config. Called from shell.yaml with loop_var shell_user
 # (name, home).
 
-- name: Remove oh-my-zsh ({{ shell_user.name }})
-  ansible.builtin.file:
-    path: "{{ shell_user.home }}/.oh-my-zsh"
-    state: absent
-
-- name: Find oh-my-zsh leftovers ({{ shell_user.name }})
-  ansible.builtin.find:
-    paths: "{{ shell_user.home }}"
-    patterns:
-      - '.zcompdump-*'  # OMZ's host-suffixed dumps; compinit uses plain .zcompdump
-      - '.zshrc.pre-oh-my-zsh*'
-      - '.zshrc.omz-uninstalled-*'
-    hidden: true
-    file_type: file
-  register: shell_omz_leftovers
-
-- name: Remove oh-my-zsh leftovers ({{ shell_user.name }})
-  ansible.builtin.file:
-    path: "{{ item.path }}"
-    state: absent
-  loop: "{{ shell_omz_leftovers.files }}"
-  loop_control:
-    label: "{{ item.path }}"
-
 - name: Create zinit directory ({{ shell_user.name }})
   ansible.builtin.file:
     path: "{{ shell_user.home }}/.local/share/zinit"

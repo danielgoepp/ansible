@@ -137,14 +137,14 @@ rc purge) are skipped and the post-check is not asserted.
 ### Shell Environment
 
 `roles/common/tasks/shell.yaml` (run by the common role on every non-PVE host,
-or alone via `playbooks/ops-configure-shell.yaml`) replaces oh-my-zsh with zsh +
-zinit + starship + zoxide + fzf, mirroring the Mac setup. Starship, zoxide and
+or alone via `playbooks/ops-configure-shell.yaml`) sets up zsh + zinit +
+starship + zoxide + fzf, mirroring the Mac setup. Starship, zoxide and
 fzf come from GitHub release tarballs (Ubuntu 24.04/Debian 12 have no starship
 package and very old zoxide/fzf), extracted to `/opt/shell-tools/<tool>-<ver>/`
 and symlinked into `/usr/local/bin`. Versions are in
 `roles/common/defaults/main.yml`; the per-arch asset names (x86_64, aarch64,
 armv7l) are in `roles/common/vars/main.yml`. Per user in `shell_users` (root,
-dang) it removes `~/.oh-my-zsh` and OMZ leftovers, clones zinit, and deploys
+dang) it clones zinit and deploys
 `templates/zshrc.j2` and `files/starship/starship.toml`. The `.zshrc` sets the
 history options itself because Debian/Ubuntu ship no zsh history defaults. The
 starship config adds `user@host` to the Mac format. zinit fetches its plugins

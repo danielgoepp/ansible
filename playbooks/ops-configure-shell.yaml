@@ -1,7 +1,6 @@
 ---
-# Configure the zsh environment (zinit + starship + zoxide + fzf) and remove
-# oh-my-zsh, without running the rest of the common role. The common role runs
-# the same tasks (roles/common/tasks/shell.yaml) as part of a normal run.
+# Configure the zsh environment (zinit + starship + zoxide + fzf) without
+# running the rest of the common role. The common role runs the same tasks (roles/common/tasks/shell.yaml) as part of a normal run.
 #
 # Usage:
 #   Local:  ansible-playbook playbooks/ops-configure-shell.yaml
