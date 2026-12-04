@@ -1,5 +1,5 @@
 ---
-# Best-effort zinit self-update for each user in shell_users that has zinit
+# Best-effort zinit self-update and plugin update for each user in shell_users that has zinit
 # installed (skips hosts without it, e.g. PVE). Imported by apt-dist-upgrade.yaml.
 # A failure here (e.g. GitHub unreachable) must not stop the upgrade.
 
@@ -25,4 +25,21 @@
     label: "{{ item.item.name }}"
   register: common_zinit_self_update
   changed_when: "'Already up to date' not in common_zinit_self_update.stdout"
+  ignore_errors: true
+
+# Plugins and snippets. zinit re-downloads every snippet on each run, so its
+# output can't tell whether anything changed; report ok rather than always changed.
+- name: Zinit plugin update
+  ansible.builtin.command:
+    cmd: zsh -c 'source "$HOME/.local/share/zinit/zinit.git/zinit.zsh" && zinit update --all --quiet'
+    chdir: /tmp
+  become: true
+  become_user: "{{ item.item.name }}"
+  environment:
+    HOME: "{{ item.item.home }}"
+    TERM: dumb
+  loop: "{{ common_zinit_installs.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  changed_when: false
   ignore_errors: true

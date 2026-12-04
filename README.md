@@ -269,7 +269,7 @@ ls playbooks/ops-*.yaml
 - **Per-host node_exporter collectors**: Set `node_exporter_extra_collectors`
   (e.g. `['drm']` for AMD GPU load/VRAM) in the inventory
 - **Optional system updates**: Add `-e apt_dist_upgrade=true` to any playbook using
-  common role (also runs a best-effort `zinit self-update`)
+  common role (also runs a best-effort zinit and zinit plugin update)
 - **Centralized alert management**: Control alerts across Graylog, Alertmanager,
   and Uptime Kuma
 - **Secure secret management**: ansible-vault encrypted credentials
