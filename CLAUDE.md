@@ -39,7 +39,9 @@ this Proxmox node (live query via `community.proxmox.proxmox_vm_info`, not a
 hardcoded list — excludes this pair's k3s VM and, on the opnsense pair,
 opnsense itself) → operator pause to confirm the discovered shutdown list
 (only shown when the list is non-empty) → shut them down → drain →
-post-drain pod snapshot + operator pause → apt dist-upgrade on the k3s VM →
+post-drain pod snapshot + operator pause → apt dist-upgrade on the k3s VM
+(followed by a best-effort `zinit self-update` for root and dang; failures are
+ignored) →
 in-place k3s install (no `--server` flag, upgrade only; skipped entirely when
 `k3s_target_version` is not set) → shutdown VM →
 operator pause before PVE upgrade → apt dist-upgrade + reboot PVE →

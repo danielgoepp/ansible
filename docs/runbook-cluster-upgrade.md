@@ -106,6 +106,8 @@ Mirrors what `ops-upgrade-cluster.yaml` does automatically. Pair order is
   ```bash
   apt update && apt dist-upgrade
   ```
+- [ ] Optional: `zinit self-update` (as root and as dang, from an interactive
+      shell)
 - [ ] k3s upgrade — **no `--server` flag** on an upgrade (only used for a
       fresh install; the existing server URL is retained). Skip this step
       entirely if not upgrading k3s this run:

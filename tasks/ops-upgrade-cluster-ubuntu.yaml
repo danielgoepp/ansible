@@ -1,5 +1,5 @@
 ---
-# Ubuntu apt dist-upgrade on a k3s VM
+# Ubuntu apt dist-upgrade (plus best-effort zinit self-update) on a k3s VM
 # Does NOT reboot - the VM is shut down by the next step.
 #
 # Parameters:
@@ -17,6 +17,28 @@
   become: true
   vars:
     apt_dist_upgrade_reboot: false
+
+# Best-effort: a failure here (e.g. GitHub unreachable) must not stop the upgrade
+- name: Zinit self-update on {{ k3s_node }}
+  ansible.builtin.command:
+    cmd: zsh -c 'source "$HOME/.local/share/zinit/zinit.git/zinit.zsh" && zinit self-update'
+    chdir: /tmp
+  delegate_to: "{{ k3s_node }}"
+  become: true
+  become_user: "{{ item.name }}"
+  environment:
+    HOME: "{{ item.home }}"
+    TERM: dumb
+  loop:
+    - name: root
+      home: /root
+    - name: dang
+      home: /home/dang
+  loop_control:
+    label: "{{ item.name }}"
+  register: zinit_self_update
+  changed_when: "'Already up to date' not in zinit_self_update.stdout"
+  ignore_errors: true
 
 - name: Ubuntu upgrade complete
   ansible.builtin.debug:
