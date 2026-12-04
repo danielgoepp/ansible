@@ -47,6 +47,7 @@ zinit light zdharma-continuum/fast-syntax-highlighting
 
 ### Prompt, smarter cd, fuzzy finder
 eval "$(starship init zsh)"
+unalias zi 2>/dev/null  # zinit's shorthand; give zi to zoxide
 eval "$(zoxide init zsh)"
 source <(fzf --zsh)
 
