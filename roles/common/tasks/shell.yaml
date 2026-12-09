@@ -61,6 +61,12 @@
   loop_control:
     label: "{{ item.name }} {{ item.version }}"
 
+- name: Ensure /usr/local/bin is traversable by non-root users
+  ansible.builtin.file:
+    path: /usr/local/bin
+    state: directory
+    mode: '0755'
+
 - name: Link shell tools into /usr/local/bin
   ansible.builtin.file:
     src: "{{ shell_tools_dir }}/{{ item.name }}-{{ item.version }}/{{ item.name }}"

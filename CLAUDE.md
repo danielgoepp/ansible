@@ -141,7 +141,9 @@ or alone via `playbooks/ops-configure-shell.yaml`) sets up zsh + zinit +
 starship + zoxide + fzf, mirroring the Mac setup. Starship, zoxide and
 fzf come from GitHub release tarballs (Ubuntu 24.04/Debian 12 have no starship
 package and very old zoxide/fzf), extracted to `/opt/shell-tools/<tool>-<ver>/`
-and symlinked into `/usr/local/bin`. Versions are in
+and symlinked into `/usr/local/bin`. The role also forces `/usr/local/bin` to
+`0755`: on a host where it was `0700`, non-root users couldn't see the links
+and every login printed `command not found` for all three tools. Versions are in
 `roles/common/defaults/main.yml`; the per-arch asset names (x86_64, aarch64,
 armv7l) are in `roles/common/vars/main.yml`. Per user in `shell_users` (root,
 dang) it clones zinit and deploys
