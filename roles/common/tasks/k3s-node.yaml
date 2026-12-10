@@ -20,3 +20,23 @@
     - { name: fs.inotify.max_user_watches, value: '524288' }
   loop_control:
     label: "{{ item.name }}={{ item.value }}"
+
+# Thread/Matter (OpenThread Border Router and Matter pods on the host network)
+# need IPv6 forwarding on. Turning forwarding on makes the kernel ignore router
+# advertisements unless accept_ra=2, so it is forced on the uplink, along with
+# accepting RA route-info options up to /64 (the Thread mesh prefixes OTBRs
+# advertise) and RAs sent from the node's own OTBR.
+- name: Configure IPv6 forwarding and RA handling for Thread/Matter
+  ansible.posix.sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/60-otbr.conf
+    reload: true
+    state: present
+  loop:
+    - { name: net.ipv6.conf.all.forwarding, value: '1' }
+    - { name: "net.ipv6.conf.{{ k3s_node_uplink_interface }}.accept_ra", value: '2' }
+    - { name: "net.ipv6.conf.{{ k3s_node_uplink_interface }}.accept_ra_rt_info_max_plen", value: '64' }
+    - { name: "net.ipv6.conf.{{ k3s_node_uplink_interface }}.accept_ra_from_local", value: '1' }
+  loop_control:
+    label: "{{ item.name }}={{ item.value }}"

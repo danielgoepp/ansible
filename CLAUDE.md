@@ -345,6 +345,15 @@ follow container logs ("failed to create fsnotify watcher: too many open
 files"). AWX jobs then fail with "Failed to JSON parse a line from worker
 stream" even though the playbook keeps running in the job pod.
 
+The same task file sets the Thread/Matter IPv6 sysctls in
+`/etc/sysctl.d/60-otbr.conf`: `net.ipv6.conf.all.forwarding=1`, plus
+`accept_ra=2`, `accept_ra_rt_info_max_plen=64` and `accept_ra_from_local=1` on
+the uplink (`k3s_node_uplink_interface`, default `eth0`). With forwarding on, the
+kernel ignores router advertisements unless `accept_ra=2`. The rt_info and
+from_local settings let nodes learn the Thread mesh routes that OTBRs advertise.
+`playbooks/ops-configure-k3s-node.yaml` applies only these node settings, without
+the rest of the common role.
+
 ### Storage Architecture
 
 - **SMB mounts**: Media storage available to k3s_prod hosts at `/mnt/smb_media`

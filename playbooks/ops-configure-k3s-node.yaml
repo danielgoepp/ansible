@@ -1,0 +1,20 @@
+---
+# Apply k3s node kernel settings (inotify limits, Thread/Matter IPv6
+# forwarding and RA handling) without running the rest of the common role.
+# The common role runs the same tasks (roles/common/tasks/k3s-node.yaml) as
+# part of a normal run.
+#
+# Usage:
+#   Local:  ansible-playbook playbooks/ops-configure-k3s-node.yaml
+#           ansible-playbook playbooks/ops-configure-k3s-node.yaml -l k3s-prod-12
+#           ansible-playbook playbooks/ops-configure-k3s-node.yaml --check --diff
+#   AWX:    Run as job template (no additional configuration required)
+
+- name: Configure k3s node kernel settings
+  hosts: k3s_prod
+  become: true
+  tasks:
+    - name: Configure k3s node
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: k3s-node.yaml

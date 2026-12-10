@@ -17,3 +17,6 @@ shell_users:
     home: /root
   - name: dang
     home: /home/dang
+
+# k3s node uplink interface, for the Thread/Matter IPv6 RA sysctls
+k3s_node_uplink_interface: eth0

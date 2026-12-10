@@ -231,6 +231,18 @@ ansible-playbook playbooks/ops-configure-shell.yaml -l morgspi
 ansible-playbook playbooks/ops-configure-shell.yaml -e shell_fzf_version=<version>
 ```
 
+### K3s Node Kernel Settings
+
+Applies the k3s node sysctls (inotify limits, and IPv6 forwarding and router
+advertisement handling for Thread/Matter) without running the rest of the
+common role. The common role applies the same settings on a normal run.
+
+```bash
+ansible-playbook playbooks/ops-configure-k3s-node.yaml --check --diff
+ansible-playbook playbooks/ops-configure-k3s-node.yaml
+ansible-playbook playbooks/ops-configure-k3s-node.yaml -l <host>
+```
+
 ### Supporting Operations
 
 ```bash
