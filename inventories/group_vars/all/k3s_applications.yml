@@ -167,6 +167,13 @@ k3s_applications:
     deployment_name: music-assistant
     app_label: music-assistant
 
+  hermes-prod:
+    deployment_method: manifest
+    manifest_path: "{{ playbook_dir }}/../../files/k3s-config/hermes/manifests/hermes-prod.yaml"
+    service_namespace: hermes
+    deployment_name: hermes
+    app_label: hermes
+
   minio-operator:
     deployment_method: helm
     helm_release_name: operator
