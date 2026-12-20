@@ -63,6 +63,10 @@ verify all VMs/LXCs discovered during the run are running (safety net; each
 pair already starts its own node's VMs/LXCs back up) → re-apply
 iotawatt-sync → unmute alerts.
 
+The uncordon and pods-ready checks read empty `kubectl` output as success, so
+their `until` conditions also require `rc == 0`. Otherwise an API error (e.g. a
+503 while k3s restarts after boot) ends the retries early or passes as "ready".
+
 Note: the per-pair and post-PVE-reboot Ceph health checks are currently
 disabled (`tasks/ops-upgrade-cluster-ceph-health.yaml` is a no-op).
 

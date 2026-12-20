@@ -51,10 +51,12 @@
     - name: Wait for all pods on node to be ready
       delegate_to: localhost
       shell: |
-        kubectl get pods --all-namespaces --field-selector spec.nodeName={{ node_name }} \
-        --no-headers | awk '($4 != "Running" && $4 != "Completed" && $4 != "Succeeded") || ($4 == "Running" && ($3 !~ /^[0-9]+\/[0-9]+$/ || $3 ~ /0\//)) { print $1, $2, $3, $4 }'
+        # Capture first: in a pipeline, awk would hide a failed kubectl call
+        pods=$(kubectl get pods --all-namespaces --field-selector spec.nodeName={{ node_name }} \
+        --no-headers) || exit 1
+        printf '%s\n' "$pods" | awk 'NF && (($4 != "Running" && $4 != "Completed" && $4 != "Succeeded") || ($4 == "Running" && ($3 !~ /^[0-9]+\/[0-9]+$/ || $3 ~ /0\//))) { print $1, $2, $3, $4 }'
       register: not_ready_pods
-      until: not_ready_pods.stdout == ""
+      until: not_ready_pods.rc == 0 and not_ready_pods.stdout == ""
       retries: 24
       delay: 10
       changed_when: false
@@ -78,7 +80,7 @@
           PODS-READY TIMEOUT on {{ node_name }}
           ========================================
           The following pods on {{ node_name }} are not Running after the wait timeout:
-          {{ not_ready_pods.stdout | default('(no output)') }}
+          {{ not_ready_pods.stdout | default(not_ready_pods.stderr | default('(no output)'), true) }}
 
     - name: Show all pods on node after timeout
       delegate_to: localhost
@@ -98,7 +100,7 @@
           Some pods on {{ node_name }} are not ready after the wait timeout.
 
           Not-ready pods:
-          {{ not_ready_pods.stdout | default('(unable to retrieve)') }}
+          {{ not_ready_pods.stdout | default(not_ready_pods.stderr | default('(unable to retrieve)'), true) }}
 
           If these are expected to be down for this maintenance window, continue.
           [c]ontinue  (proceed despite non-ready pods)
@@ -118,7 +120,7 @@
         msg: |
           Pods not ready on {{ node_name }} after timeout (interactive_mode=false).
           Not-ready pods:
-          {{ not_ready_pods.stdout | default('(unable to retrieve)') }}
+          {{ not_ready_pods.stdout | default(not_ready_pods.stderr | default('(unable to retrieve)'), true) }}
       when: not (interactive_mode | bool)
 
   when: health_action == 'pods-ready'

@@ -63,7 +63,8 @@
       delegate_to: localhost
       command: kubectl get node {{ node_name }} -o jsonpath='{.spec.unschedulable}'
       register: node_schedulable
-      until: node_schedulable.stdout == "" or node_schedulable.stdout == "null"
+      # Check rc too: a failed call also has empty stdout, which would end the retries
+      until: node_schedulable.rc == 0 and node_schedulable.stdout in ["", "null"]
       retries: 6
       delay: 5
 
