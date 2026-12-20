@@ -1,10 +1,9 @@
 # Runbook: Cluster Upgrade
 
 Operator checklist for a maintenance window covering Proxmox, the k3s-prod
-Ubuntu VMs, and k3s itself. This is the "what I actually do, in order" list —
-for the full flag/option reference see
-[`README.md`](../README.md#cluster-upgrade); for internal behavior and pause
-counts see [`CLAUDE.md`](../CLAUDE.md#cluster-upgrade).
+Ubuntu VMs, and k3s itself. This is the "what I actually do, in order" list,
+and the reference for the playbook's commands and options. For internal
+behavior and pause counts see [`CLAUDE.md`](../CLAUDE.md#cluster-upgrade).
 
 Use the **Ansible** section for a normal run. Use the **Manual** section only
 if Ansible/AWX itself is unavailable, or you need to pick up a step by hand
@@ -35,13 +34,18 @@ ansible-playbook playbooks/ops-upgrade-cluster.yaml -e k3s_target_version=<versi
 # Full upgrade, unattended (no operator prompts)
 ansible-playbook playbooks/ops-upgrade-cluster.yaml -e k3s_target_version=<version> -e interactive_mode=false
 
-# PVE + Ubuntu only, unattended - omit k3s_target_version to skip the k3s install step
-ansible-playbook playbooks/ops-upgrade-cluster.yaml -e interactive_mode=false
+# PVE + Ubuntu only - omit k3s_target_version to skip the k3s install step
+# (add -e interactive_mode=false to run unattended)
+ansible-playbook playbooks/ops-upgrade-cluster.yaml
 
 # Concurrent network upgrade: extra pause per pair after each PVE node reboots,
 # before its VMs/LXCs and k3s VM start back up (manual network steps go here)
 ansible-playbook playbooks/ops-upgrade-cluster.yaml -e k3s_target_version=<version> -e network_upgrade_pause=true
 ```
+
+When resuming without `skip_preflight=true`, answer `skip` at the pre-flight
+pause if maintenance setup (alerts muted, iotawatt-sync stopped, Ceph `noout`
+set, CNPG maintenance enabled) is already active. Answer `yes` on a fresh run.
 
 ### Checking status (during or after)
 

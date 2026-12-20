@@ -104,43 +104,12 @@ Includes a pre-flight health gate (with automatic k3s-prod VM snapshots),
 post-drain pod snapshots, and operator confirmation prompts throughout.
 
 ```bash
-# With a k3s upgrade
-ansible-playbook playbooks/ops-upgrade-cluster.yaml \
-  -e k3s_target_version=<version>
-
-# PVE/VM upgrade only - omit k3s_target_version to skip the k3s install step
-ansible-playbook playbooks/ops-upgrade-cluster.yaml
-
-# Run unattended (skip pause prompts)
-ansible-playbook playbooks/ops-upgrade-cluster.yaml \
-  -e k3s_target_version=<version> -e interactive_mode=false
-
-# Resume after a failure (maintenance already active)
-ansible-playbook playbooks/ops-upgrade-cluster.yaml \
-  -e k3s_target_version=<version> -e skip_preflight=true
-
-# Concurrent network upgrade: extra pause per pair after each Proxmox node
-# reboots, before its VMs/LXCs and k3s VM are started back up
-ansible-playbook playbooks/ops-upgrade-cluster.yaml \
-  -e k3s_target_version=<version> -e network_upgrade_pause=true
+ansible-playbook playbooks/ops-upgrade-cluster.yaml -e k3s_target_version=<version>
 ```
 
-Pre-flight snapshots all k3s-prod VMs, checks opnsense location, then pauses
-for operator confirmation. At the pre-flight pause, answer `skip` if resuming
-after a failure where maintenance setup (alerts muted, noout set, etc.) is
-already active. Setup order: mute alerts, stop iotawatt-sync, set Ceph noout,
-enable CNPG maintenance. Each pair opens with a pre-pair status snapshot, a
-live discovery of any other running VMs/LXCs on that Proxmox node (with an
-operator confirmation before shutdown), and an operator pause; after drain a
-pod snapshot is shown before the Ubuntu upgrade begins; a second pause gates
-the PVE reboot; after the PVE reboots (and, optionally, an extra pause there
-for a concurrent network upgrade's manual steps, before anything is started
-back up), the discovered VMs/LXCs on that node
-are started before the k3s VM to ensure mounts are available. The pve11 pair
-additionally migrates opnsense to pve12 with a network connectivity test
-before and after. Post-flight pauses for a final
-cluster review, then reverses maintenance gates and waits for Ceph HEALTH_OK;
-alerts are unmuted last.
+See the [cluster upgrade runbook](docs/runbook-cluster-upgrade.md) for all
+options (unattended, resume, no k3s upgrade, concurrent network upgrade), the
+operator checklist, and the manual fallback.
 
 ### Standalone K3s Upgrade
 

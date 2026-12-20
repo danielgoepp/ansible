@@ -9,17 +9,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 See [README.md](README.md) for the full command reference — SSH host/group
-operations, ESPHome updates, K3s application updates, cluster upgrade,
-standalone k3s upgrade, Calico CNI upgrade, maintenance mode, and supporting
-operations (vault, inventory, validation). The subsections below cover
-behavior and internals worth knowing before modifying these playbooks, not
-command syntax.
+operations, ESPHome updates, K3s application updates, standalone k3s upgrade,
+Calico CNI upgrade, maintenance mode, and supporting operations (vault,
+inventory, validation). Cluster upgrade commands and options are in
+[`docs/runbook-cluster-upgrade.md`](docs/runbook-cluster-upgrade.md). The
+subsections below cover behavior and internals worth knowing before modifying
+these playbooks, not command syntax.
 
 ### Cluster Upgrade
 
 Rolling upgrade of the Proxmox cluster, the Ubuntu k3s VMs, and k3s itself.
 Safety-critical playbook with operator confirmation prompts at each major step.
-Operator checklist (both Ansible and manual fallback):
+Commands, options, and operator checklist (both Ansible and manual fallback):
 [`docs/runbook-cluster-upgrade.md`](docs/runbook-cluster-upgrade.md).
 
 Pair upgrade order is hardcoded: `pve15+k3s-prod-15` → `pve13+k3s-prod-13` →
