@@ -20,3 +20,11 @@ shell_users:
 
 # k3s node uplink interface, for the Thread/Matter IPv6 RA sysctls
 k3s_node_uplink_interface: eth0
+
+# CephFS user and its vault-encrypted secret in files/ceph/. The aes256k key
+# needs a 7.0+ kernel and a ceph-common that can parse it (Ubuntu 24.04's
+# 19.2.3 can't), so ceph-common comes from download.ceph.com at this release.
+# Set ceph_upstream_release to '' to keep the distro package.
+ceph_client_name: cephfs-ubuntu
+ceph_secret_file: cephfs-ubuntu.secret
+ceph_upstream_release: tentacle

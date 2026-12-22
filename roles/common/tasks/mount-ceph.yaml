@@ -1,14 +1,13 @@
 ---
-# Ceph user and secret file are overridable per host (e.g. to move a host to a
-# new aes256k key); defaults keep the shared ubuntu-vault user
+# Ceph user, secret file and upstream release come from the role defaults
 - name: Set Ceph client user and secret file
   ansible.builtin.set_fact:
-    ceph_client: "{{ ceph_client_name | default('ubuntu-vault') }}"
-    ceph_secret: "{{ ceph_secret_file | default('ceph-vault.secret') }}"
+    ceph_client: "{{ ceph_client_name }}"
+    ceph_secret: "{{ ceph_secret_file }}"
 
-# Distro ceph-common may be too old for the cluster (e.g. Ubuntu 24.04's 19.2.3
-# mount.ceph can't parse aes256k keys); set ceph_upstream_release (e.g. tentacle)
-# on a host to install ceph-common from download.ceph.com instead
+# Distro ceph-common is too old for the cluster's aes256k key (Ubuntu 24.04's
+# 19.2.3 mount.ceph can't parse it), so ceph-common comes from download.ceph.com
+# unless ceph_upstream_release is empty
 # Plain get_url + copy rather than deb822_repository, which needs python3-debian
 # on the host and can't run in check mode without it
 - name: Add upstream Ceph signing key
@@ -16,7 +15,7 @@
     url: https://download.ceph.com/keys/release.asc
     dest: /etc/apt/keyrings/ceph.asc
     mode: '0644'
-  when: ceph_upstream_release is defined
+  when: ceph_upstream_release | length > 0
 
 - name: Add upstream Ceph repository
   ansible.builtin.copy:
@@ -29,14 +28,14 @@
       Types: deb
       URIs: https://download.ceph.com/debian-{{ ceph_upstream_release }}
     mode: '0644'
-  when: ceph_upstream_release is defined
+  when: ceph_upstream_release | length > 0
 
 - name: Install ceph-common from upstream Ceph repository
   ansible.builtin.apt:
     name: ceph-common
     state: latest
     update_cache: true
-  when: ceph_upstream_release is defined
+  when: ceph_upstream_release | length > 0
 
 # Raspberry Pis mount /mnt/backups from smb instead (mount-smb.yaml)
 - name: Set Ceph mount parameters

@@ -396,19 +396,18 @@ the rest of the common role.
   doesn't serve `goepp.net`. The share forces root ownership on the smb side.
   probepi gets no `/mnt/backups`.
 - **Ceph mounts**: Production Kubernetes data, homes, and backups for k3s_prod hosts
-  (`roles/common/tasks/mount-ceph.yaml`). Not used on Raspberry Pis. Hosts mount as the shared
-  `ubuntu-vault` CephFS user by default; set `ceph_client_name` and
-  `ceph_secret_file` (a vault-encrypted file in `roles/common/files/ceph/`) on a
-  host to move it to another user. Used to move hosts to the `aes256k` key
-  `cephfs-ubuntu`, which needs a 7.0+ kernel *and* a ceph-common new enough to
-  parse the key (Ubuntu 24.04's 19.2.3 `mount.ceph` rejects it as "not valid
-  base64"). Set `ceph_upstream_release` (e.g. `tentacle`) on such a host to add
-  the `download.ceph.com` repo and install ceph-common from it. The `ubuntu` and
-  `k3s_prod` groups and the smb LXC set these vars; a k3s node must be on the
-  HWE 7.0 kernel before the common role runs on it. The old secret file is
-  left on the host so switching back is just removing the vars. Changing the
-  user only rewrites fstab — the mount module's in-place remount keeps the old
-  user, so each mount needs an explicit `umount` + `mount` afterwards.
+  (`roles/common/tasks/mount-ceph.yaml`). Not used on Raspberry Pis. Hosts mount
+  as the `cephfs-ubuntu` CephFS user, whose `aes256k` key needs a 7.0+ kernel
+  *and* a ceph-common new enough to parse it (Ubuntu 24.04's 19.2.3
+  `mount.ceph` rejects it as "not valid base64"). The role defaults set
+  `ceph_client_name`, `ceph_secret_file` (a vault-encrypted file in
+  `roles/common/files/ceph/`, gitignored like every `*.secret`) and
+  `ceph_upstream_release: tentacle`, which adds the `download.ceph.com` repo and
+  installs ceph-common from it (set it to `''` to keep the distro package). A
+  k3s node must be on the HWE 7.0 kernel before the common role runs on it.
+  Changing the user only rewrites fstab — the mount module's in-place remount
+  keeps the old user, so each mount needs an explicit `umount` + `mount`
+  afterwards.
 - **Security exclusions**: Certain hosts may be excluded from sensitive operations (check host_vars)
 
 ### Multi-Play Structure
