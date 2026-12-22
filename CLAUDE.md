@@ -29,9 +29,9 @@ before the pve11 pair, then back after.
 
 Pre-flight runs once: a health gate (opnsense on pve11), then an operator
 pause before any changes. At the pause the operator can answer `yes` to run
-the full maintenance setup (mute alerts, stop iotawatt-sync, set Ceph `noout`,
-enable CNPG maintenance) or `skip` to bypass setup when resuming after a
-failure where maintenance is already active. iotawatt-sync is stopped via
+the full maintenance setup (mute alerts, stop iotawatt-sync, set Ceph `noout`)
+or `skip` to bypass setup when resuming after a failure where maintenance is
+already active. iotawatt-sync is stopped via
 `kubectl delete deployment` (not `kubectl delete -f`) to avoid cascading
 deletion of the management namespace.
 
@@ -39,8 +39,8 @@ Per pair: operator pause to confirm → discover other running VMs/LXCs on
 this Proxmox node (live query via `community.proxmox.proxmox_vm_info`, not a
 hardcoded list — excludes this pair's k3s VM and, on the opnsense pair,
 opnsense itself) → operator pause to confirm the discovered shutdown list
-(only shown when the list is non-empty) → shut them down → drain →
-post-drain pod snapshot + operator pause → apt dist-upgrade on the k3s VM
+(only shown when the list is non-empty) → shut them down → CNPG switchover
+→ drain (with MetalLB L2 handover) → post-drain pod snapshot + operator pause → apt dist-upgrade on the k3s VM
 (includes a best-effort zinit and plugin update; see
 [Shell Environment](#shell-environment)) →
 in-place k3s install (no `--server` flag, upgrade only; skipped entirely when
@@ -50,18 +50,46 @@ operator pause before PVE upgrade → apt dist-upgrade + reboot PVE →
 is back up but nothing has been started, giving a window for a concurrent
 network upgrade's manual steps) → start
 this node's discovered VMs/LXCs back up (ensures SMB mount is available before
-the k3s VM starts) → start k3s VM → uncordon → wait for pods ready (operator
-prompt on timeout). On the
+the k3s VM starts) → start k3s VM → uncordon (removes the MetalLB exclusion)
+→ wait for pods ready (operator prompt on timeout) → wait for CNPG clusters
+healthy. On the
 pve11 pair only: opnsense migrates `pve11→pve12` with a `ping google.com`
 connectivity test and operator pause before the drain, then migrates back
 after uncordon with another connectivity test (displayed, no pause — pve11 is
 the last pair in the hardcoded order, so there's nothing left to confirm
 before post-flight). Post-flight: operator pause
-with cluster-wide health snapshot → disable CNPG maintenance (displays
-`kubectl get cluster -A`) → disable Ceph `noout` → wait for Ceph HEALTH_OK →
+with cluster-wide health snapshot → switch CNPG primaries back to their
+recorded nodes (displays `kubectl get cluster -A`) → disable Ceph `noout` → wait for Ceph HEALTH_OK →
 verify all VMs/LXCs discovered during the run are running (safety net; each
 pair already starts its own node's VMs/LXCs back up) → re-apply
 iotawatt-sync → unmute alerts.
+
+CNPG (`tasks/ops-upgrade-cluster-cnpg.yaml`): the primary PDBs allow 0
+disruptions and storage is local-path, so instead of CNPG maintenance mode
+each primary on the node is moved by a controlled switchover
+(`kubectl cnpg promote`) to a ready replica on another schedulable node before
+the drain. Replicas on the drained node wait for it to come back. Before the
+first pair the playbook records each cluster's primary node, and post-flight
+promotes back to it (on a resumed run, it records wherever the primaries are
+at the resume). The health wait (`ops-upgrade-cluster-cnpg-health.yaml`)
+requires phase "Cluster in healthy state", all instances ready, and
+`currentPrimary == targetPrimary`. It runs before and after each switchover and
+after each pair, so the next pair never starts while a replica is still
+catching up. On timeout the operator must type `continue`; a bare Enter
+aborts. A switchover fails if a primary has no ready replica on another node.
+The health wait lives in its own file because including the main file with
+`cnpg_action: health` from inside the switchover block would also change that
+block's `when` and skip the include.
+
+MetalLB (`tasks/ops-upgrade-cluster-drain.yaml`): drain leaves the speaker
+DaemonSet running, so a drained node keeps announcing its L2 LoadBalancer IPs
+(traefik's IP carries ingress, MQTT, SMTP, syslog and the `k3s-prod`
+API name) until it goes NotReady, and they stop answering until MetalLB
+notices. After the drain the node gets
+`node.kubernetes.io/exclude-from-external-load-balancers=true`, the task waits
+until `servicel2statuses` shows nothing announced from it, then checks every
+LoadBalancer IP answers on its first TCP port. Uncordon removes the label; IPs
+that moved stay where they are.
 
 The uncordon and pods-ready checks read empty `kubectl` output as success, so
 their `until` conditions also require `rc == 0`. Otherwise an API error (e.g. a
@@ -437,8 +465,8 @@ All cluster upgrade task files use the prefix `ops-upgrade-cluster-` for consist
 
 - Alert and monitoring management (alerts wrapper + per-system: graylog, alertmanager, uptime-kuma, home-assistant)
 - Ceph storage operations (`ceph-noout`, `ceph-health` disabled no-op placeholder)
-- Database maintenance mode (`cnpg-maintenance`)
-- Node lifecycle (drain, shutdown via Proxmox API, startup via Proxmox API, uncordon)
+- CNPG primary switchover, restore and health wait (`cnpg`, `cnpg-health`)
+- Node lifecycle (drain with MetalLB L2 handover, shutdown via Proxmox API, startup via Proxmox API, uncordon)
 - Health validation (`health` for k3s, `preflight` for full cluster gate)
 - VM/LXC operations (`vm`, using `community.proxmox` modules)
 - Ubuntu apt dist-upgrade (`ubuntu`)

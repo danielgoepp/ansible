@@ -45,7 +45,11 @@ ansible-playbook playbooks/ops-upgrade-cluster.yaml -e k3s_target_version=<versi
 
 When resuming without `skip_preflight=true`, answer `skip` at the pre-flight
 pause if maintenance setup (alerts muted, iotawatt-sync stopped, Ceph `noout`
-set, CNPG maintenance enabled) is already active. Answer `yes` on a fresh run.
+set) is already active. Answer `yes` on a fresh run.
+
+CNPG primaries are moved off each node by switchover before its drain and put
+back where they started at post-flight. Each drain also moves the node's
+MetalLB L2 IPs off before the VM goes down.
 
 ### Checking status (during or after)
 
@@ -56,10 +60,14 @@ kubectl get pods --all-namespaces --field-selector spec.nodeName=k3s-prod-13
 # All pods, grouped by node
 kubectl get pods --all-namespaces -o wide --sort-by='{.spec.nodeName}'
 
-# CNPG cluster health
+# CNPG cluster health, and where each primary is
+kubectl get cluster -A
 kubectl cnpg status homeassistant-prod -n cnpg-homeassistant
 kubectl cnpg status grafana-prod -n cnpg-grafana
 kubectl cnpg status doholm-prod -n cnpg-doholm
+
+# Which node announces each MetalLB LoadBalancer IP
+kubectl get servicel2statuses -A
 
 kubectl get nodes
 ```
@@ -88,10 +96,9 @@ Mirrors what `ops-upgrade-cluster.yaml` does automatically. Pair order is
   ssh root@pve11
   ceph osd set noout
   ```
-- [ ] Set CNPG maintenance mode:
-  ```bash
-  kubectl cnpg maintenance set --all-namespaces
-  ```
+- [ ] Note which node each CNPG primary is on (`kubectl get cluster -A`
+      shows the primary pod; `-o wide` on its pods shows the node), to put
+      them back at the end
 - [ ] If a PVE upgrade is in scope, shut down: **ui-network, dev, smb,
       backup**
 
@@ -101,11 +108,24 @@ Mirrors what `ops-upgrade-cluster.yaml` does automatically. Pair order is
       connectivity (`ping google.com`)
 - [ ] Check for any other running VMs/LXCs on this PVE node besides the
       paired k3s VM (matters mainly for pve15) — shut them down
+- [ ] Check all CNPG clusters are healthy (`kubectl get cluster -A`: "Cluster
+      in healthy state", all instances ready). For each primary on this node,
+      switch over to its replica on another node, then check healthy again:
+  ```bash
+  kubectl cnpg promote -n cnpg-<db> <db>-prod <db>-prod-<n>
+  ```
 - [ ] Drain the node:
   ```bash
   kubectl drain k3s-prod-XX --ignore-daemonsets --delete-emptydir-data
   ```
   Confirm all pods rescheduled before continuing.
+- [ ] Move its MetalLB L2 IPs off before the node goes down (drain leaves the
+      speaker running, so they'd stop answering until it goes NotReady):
+  ```bash
+  kubectl label node k3s-prod-XX node.kubernetes.io/exclude-from-external-load-balancers=true
+  kubectl get servicel2statuses -A   # nothing left on k3s-prod-XX
+  ```
+  Check the traefik IP still answers (e.g. `nc -z -G 3 <traefik-ip> 443`).
 - [ ] Ubuntu upgrade (only if in scope):
   ```bash
   apt update && apt dist-upgrade
@@ -139,19 +159,19 @@ Mirrors what `ops-upgrade-cluster.yaml` does automatically. Pair order is
 - [ ] Start the VMs/LXCs that were shut down on this node, **then** the k3s
       VM (so SMB mounts are available first)
   - [ ] Wait for the k3s VM to settle (idle CPU/load) before continuing
-- [ ] Uncordon:
+- [ ] Uncordon and let the node announce again:
   ```bash
   kubectl uncordon k3s-prod-XX
+  kubectl label node k3s-prod-XX node.kubernetes.io/exclude-from-external-load-balancers-
   ```
+- [ ] Wait until all CNPG clusters are healthy again before the next pair
 - [ ] **pve11 pair only:** migrate opnsense back `pve12 → pve11`, confirm
       connectivity
 
 ### 3. Post-flight
 
-- [ ] Unset CNPG maintenance mode:
-  ```bash
-  kubectl cnpg maintenance unset --all-namespaces
-  ```
+- [ ] Switch CNPG primaries back to the nodes noted in pre-flight
+      (`kubectl cnpg promote`), then confirm all clusters are healthy
 - [ ] Unset Ceph `noout`:
   ```bash
   ceph osd unset noout

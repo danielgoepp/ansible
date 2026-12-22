@@ -6,6 +6,11 @@
 #   node_action: "drain" or "uncordon"
 #   node_name: target node hostname (defaults to inventory_hostname)
 #   drain_timeout: timeout for drain operation in seconds (default: 600)
+#
+# Drain also excludes the node from MetalLB announcements (label
+# node.kubernetes.io/exclude-from-external-load-balancers=true), waits for its
+# L2 IPs to move and checks every LoadBalancer IP answers. Uncordon removes
+# the label.
 
 - name: Set default node parameters
   set_fact:
@@ -46,6 +51,60 @@
       debug:
         msg: "Node {{ node_name }} successfully drained and marked unschedulable"
 
+    # MetalLB L2 handover: drain leaves the speaker DaemonSet running, so the
+    # node keeps announcing its LoadBalancer IPs until it goes NotReady, and
+    # they stop answering until MetalLB notices. Excluding the node moves
+    # them now, while it is still up.
+    - name: Exclude the node from MetalLB announcements
+      delegate_to: localhost
+      ansible.builtin.command: >-
+        kubectl label node {{ node_name }}
+        node.kubernetes.io/exclude-from-external-load-balancers=true --overwrite
+      changed_when: true
+
+    - name: Wait for MetalLB L2 announcements to leave the node
+      delegate_to: localhost
+      ansible.builtin.shell: |
+        set -o pipefail
+        fields='{.status.node}|{.status.serviceNamespace}/{.status.serviceName}'
+        # Capture first: in a pipeline, awk would hide a failed kubectl call
+        out=$(kubectl get servicel2statuses --all-namespaces -o jsonpath="{range .items[*]}$fields{\"\\n\"}{end}") || exit 1
+        printf '%s\n' "$out" | awk -F'|' -v n={{ node_name }} '$1 == n { print $2 }'
+      args:
+        executable: /bin/bash
+      register: l2_on_node
+      check_mode: false
+      until: l2_on_node.rc == 0 and l2_on_node.stdout == ""
+      retries: 12
+      delay: 5
+      changed_when: false
+
+    - name: Get LoadBalancer services
+      delegate_to: localhost
+      ansible.builtin.command: kubectl get services --all-namespaces -o json
+      register: lb_services_raw
+      check_mode: false
+      changed_when: false
+
+    - name: Check each LoadBalancer IP answers
+      delegate_to: localhost
+      ansible.builtin.wait_for:
+        host: "{{ item.ip }}"
+        port: "{{ item.port }}"
+        timeout: 60
+      loop: >-
+        {%- set out = [] -%}
+        {%- for s in (lb_services_raw.stdout | from_json)['items'] if s.spec.type == 'LoadBalancer' -%}
+        {%- set ips = s.status.loadBalancer.ingress | default([]) | map(attribute='ip') | select | list -%}
+        {%- set ports = s.spec.ports | selectattr('protocol', 'equalto', 'TCP') | map(attribute='port') | list -%}
+        {%- if ips and ports -%}
+        {%- set _ = out.append({'name': s.metadata.namespace + '/' + s.metadata.name, 'ip': ips | first, 'port': ports | first}) -%}
+        {%- endif -%}
+        {%- endfor -%}
+        {{ out }}
+      loop_control:
+        label: "{{ item.name }} {{ item.ip }}:{{ item.port }}"
+
   when: node_action == 'drain'
 
 # UNCORDON NODE
@@ -71,5 +130,16 @@
     - name: Confirm node is uncordoned
       debug:
         msg: "Node {{ node_name }} successfully uncordoned and marked schedulable"
+
+    # IPs moved off at drain stay where they are (no preemption); this only
+    # lets the node announce again
+    - name: Allow MetalLB announcements from the node again
+      delegate_to: localhost
+      ansible.builtin.command: >-
+        kubectl label node {{ node_name }}
+        node.kubernetes.io/exclude-from-external-load-balancers-
+      register: lb_label_remove
+      changed_when: "'unlabeled' in lb_label_remove.stdout"
+      failed_when: lb_label_remove.rc != 0 and 'not found' not in lb_label_remove.stderr
 
   when: node_action == 'uncordon'

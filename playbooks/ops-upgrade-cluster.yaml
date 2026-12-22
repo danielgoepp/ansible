@@ -16,15 +16,17 @@
 #   5. Mute alerts (Graylog, Alertmanager, Uptime Kuma, Home Assistant)
 #   6. Stop iotawatt-sync
 #   7. Set Ceph noout flag
-#   8. Set CNPG maintenance mode
 #
 # Per pair:
-#   See tasks/ops-upgrade-cluster-paired.yaml
+#   Record each CNPG cluster's primary node (before the first pair)
+#   See tasks/ops-upgrade-cluster-paired.yaml (CNPG switchover before each
+#   drain, MetalLB L2 handover in the drain, CNPG health after uncordon)
 #
 # Post-flight:
 #   1. Cluster health summary
 #   2. [PAUSE] Confirm before reversing maintenance gates
-#   3. Disable CNPG maintenance mode (displays kubectl get cluster -A)
+#   3. Switch CNPG primaries back to their recorded nodes, wait for health
+#      (displays kubectl get cluster -A)
 #   4. Disable Ceph noout flag
 #   5. Wait for Ceph HEALTH_OK
 #   6. Verify discovered VMs/LXCs running (safety net; each pair starts its own)
@@ -144,7 +146,6 @@
                 - Mute alerts (Graylog, Alertmanager, Uptime Kuma, Home Assistant)
                 - Stop iotawatt-sync
                 - Set Ceph noout flag
-                - Enable CNPG maintenance mode
               Proceed? [Y/n/skip]
               (skip = maintenance setup already done, resuming after failure)
           register: preflight_proceed_confirm
@@ -180,12 +181,6 @@
               vars:
                 maintenance_action: enable
 
-            # PRE-FLIGHT: enable CNPG maintenance
-            - name: Enable CNPG maintenance mode
-              ansible.builtin.include_tasks: ../tasks/ops-upgrade-cluster-cnpg-maintenance.yaml
-              vars:
-                maintenance_action: enable
-
         - name: Pre-flight complete
           ansible.builtin.debug:
             msg: "=== Pre-flight done. Beginning paired upgrades. ==="
@@ -203,6 +198,13 @@
     k3s_target_version: "{{ hostvars['localhost']['k3s_target_version'] }}"
 
   tasks:
+    # Where the primaries live now is where post-flight puts them back. On a
+    # resumed run this is wherever they are at the resume.
+    - name: Record CNPG primary nodes
+      ansible.builtin.include_tasks: ../tasks/ops-upgrade-cluster-cnpg.yaml
+      vars:
+        cnpg_action: record
+
     - name: Upgrade each pair
       ansible.builtin.include_tasks: ../tasks/ops-upgrade-cluster-paired.yaml
       vars:
@@ -219,6 +221,7 @@
   gather_facts: false
   vars:
     all_discovered_shutdowns: "{{ hostvars['localhost']['all_discovered_shutdowns'] | default([]) }}"
+    cnpg_home_primaries: "{{ hostvars['localhost']['cnpg_home_primaries'] | default([]) }}"
     interactive_mode: "{{ hostvars['localhost']['interactive_mode'] | default(true) }}"
     k3s_target_version: "{{ hostvars['localhost']['k3s_target_version'] | default('') }}"
     skip_postflight: false
@@ -243,7 +246,7 @@
               ALL PAIRS COMPLETE — REVIEW CLUSTER STATUS ABOVE
               ===================================================
               About to begin post-flight cleanup:
-                - Disable CNPG maintenance mode
+                - Switch CNPG primaries back to their recorded nodes
                 - Disable Ceph noout flag (rebalancing will resume)
                 - Verify discovered VMs/LXCs running (safety net; each pair already
                   starts its own node's VMs/LXCs back up)
@@ -260,10 +263,10 @@
             - interactive_mode | bool
             - postflight_confirm.user_input | lower in ['n', 'no']
 
-        - name: Disable CNPG maintenance mode
-          ansible.builtin.include_tasks: ../tasks/ops-upgrade-cluster-cnpg-maintenance.yaml
+        - name: Restore CNPG primaries to their recorded nodes
+          ansible.builtin.include_tasks: ../tasks/ops-upgrade-cluster-cnpg.yaml
           vars:
-            maintenance_action: disable
+            cnpg_action: restore
 
         - name: Disable Ceph noout flag
           ansible.builtin.include_tasks: ../tasks/ops-upgrade-cluster-ceph-noout.yaml

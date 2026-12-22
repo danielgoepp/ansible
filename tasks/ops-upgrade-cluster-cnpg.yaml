@@ -1,0 +1,239 @@
+---
+# CNPG Primary Switchover Operations
+# Moves CloudNativePG primaries off a node before it is drained (controlled
+# switchover to a ready replica), checks cluster health, and puts the
+# primaries back where they started at the end of the run.
+#
+# The primary PDBs allow 0 disruptions, so a drain cannot evict a primary.
+# Switching it to a replica on another node first lets the drain go through
+# without an unplanned failover. Replicas on a drained node are evicted and
+# wait (local-path storage) until the node is back.
+#
+# Parameters:
+#   cnpg_action: "record" | "switchover" | "health" | "restore"
+#     record     - save each cluster's current primary node as its home
+#                  (fact cnpg_home_primaries on the current host)
+#     switchover - wait for health, promote a ready replica on another
+#                  schedulable node for every primary on k3s_node, wait for
+#                  health again
+#     health     - wait until every cluster is healthy with all instances
+#                  ready and no switchover in progress
+#     restore    - promote back to the recorded home node for every cluster
+#                  whose primary has moved, then wait for health
+#   k3s_node: node to move primaries off (switchover only)
+#   cnpg_home_primaries: list from record (restore only)
+#   cnpg_health_retries / cnpg_health_delay: health wait (default 60 x 10s,
+#     in ops-upgrade-cluster-cnpg-health.yaml)
+
+- name: Validate cnpg_action
+  ansible.builtin.fail:
+    msg: "cnpg_action must be one of: record, switchover, health, restore"
+  when: cnpg_action not in ['record', 'switchover', 'health', 'restore']
+
+# GATHER instance + node state (every action except health)
+- name: Gather CNPG instance state
+  when: cnpg_action != 'health'
+  block:
+    - name: Get CNPG instance pods
+      ansible.builtin.command: kubectl get pods --all-namespaces -l cnpg.io/podRole=instance -o json
+      register: cnpg_pods_raw
+      check_mode: false
+      changed_when: false
+
+    - name: Get nodes
+      ansible.builtin.command: kubectl get nodes -o json
+      register: cnpg_nodes_raw
+      check_mode: false
+      changed_when: false
+
+    - name: Build CNPG instance list
+      ansible.builtin.set_fact:
+        # Ready, schedulable nodes: a replica on any other node can't be promoted safely
+        cnpg_usable_nodes: >-
+          {%- set out = [] -%}
+          {%- for n in (cnpg_nodes_raw.stdout | from_json)['items'] -%}
+          {%- set ready = n.status.conditions | default([]) | selectattr('type', 'equalto', 'Ready')
+                | map(attribute='status') | list -%}
+          {%- if 'True' in ready and not (n.spec.unschedulable | default(false)) -%}
+          {%- set _ = out.append(n.metadata.name) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ out }}
+        cnpg_instances: >-
+          {%- set out = [] -%}
+          {%- for p in (cnpg_pods_raw.stdout | from_json)['items'] -%}
+          {%- set ready = p.status.conditions | default([]) | selectattr('type', 'equalto', 'Ready')
+                | map(attribute='status') | list -%}
+          {%- set _ = out.append({
+                'ns': p.metadata.namespace,
+                'cluster': p.metadata.labels['cnpg.io/cluster'],
+                'pod': p.metadata.name,
+                'node': p.spec.nodeName | default(''),
+                'role': p.metadata.labels['cnpg.io/instanceRole'] | default(''),
+                'ready': 'True' in ready}) -%}
+          {%- endfor -%}
+          {{ out }}
+
+# RECORD
+- name: Record CNPG primary home nodes
+  when: cnpg_action == 'record'
+  block:
+    - name: Save current primary node per cluster
+      ansible.builtin.set_fact:
+        cnpg_home_primaries: >-
+          {%- set out = [] -%}
+          {%- for p in cnpg_instances if p.role == 'primary' -%}
+          {%- set _ = out.append({'ns': p.ns, 'cluster': p.cluster, 'node': p.node}) -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Display recorded CNPG primaries
+      ansible.builtin.debug:
+        msg: "{{ cnpg_home_primaries | map('to_json') | list }}"
+
+# SWITCHOVER
+- name: Switch CNPG primaries off the node
+  when: cnpg_action == 'switchover'
+  block:
+    - name: Wait for CNPG clusters healthy before switchover
+      ansible.builtin.include_tasks: ops-upgrade-cluster-cnpg-health.yaml
+
+    - name: Pick a replica target for each primary on the node
+      ansible.builtin.set_fact:
+        cnpg_switchovers: >-
+          {%- set out = [] -%}
+          {%- for p in cnpg_instances if p.role == 'primary' and p.node == k3s_node -%}
+          {%- set targets = cnpg_instances | selectattr('ns', 'equalto', p.ns)
+                | selectattr('cluster', 'equalto', p.cluster)
+                | selectattr('role', 'equalto', 'replica') | selectattr('ready')
+                | selectattr('node', 'in', cnpg_usable_nodes | reject('equalto', k3s_node) | list) | list -%}
+          {%- set _ = out.append({'ns': p.ns, 'cluster': p.cluster, 'from': p.pod,
+                'to': (targets | first).pod if targets else '',
+                'to_node': (targets | first).node if targets else ''}) -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Display planned CNPG switchovers
+      ansible.builtin.debug:
+        msg: >-
+          {{ cnpg_switchovers | map('to_json') | list
+             if cnpg_switchovers | length > 0
+             else 'No CNPG primaries on ' + k3s_node + ' - nothing to switch' }}
+
+    - name: Fail if a primary on the node has no ready replica elsewhere
+      ansible.builtin.fail:
+        msg: >-
+          No ready replica on another schedulable node for
+          {{ cnpg_switchovers | selectattr('to', 'equalto', '') | map(attribute='cluster') | join(', ') }}.
+          Draining {{ k3s_node }} would block on the primary PDB.
+      when: cnpg_switchovers | selectattr('to', 'equalto', '') | list | length > 0
+
+    - name: Promote replica (switchover)
+      ansible.builtin.command: kubectl cnpg promote -n {{ item.ns }} {{ item.cluster }} {{ item.to }}
+      changed_when: true
+      loop: "{{ cnpg_switchovers }}"
+      loop_control:
+        label: "{{ item.cluster }}: {{ item.from }} -> {{ item.to }} ({{ item.to_node }})"
+
+    - name: Wait for new primaries to take over
+      ansible.builtin.command: >-
+        kubectl get cluster -n {{ item.ns }} {{ item.cluster }}
+        -o jsonpath={.status.currentPrimary}
+      register: cnpg_new_primary
+      check_mode: false
+      when: not ansible_check_mode  # the promote above is skipped in check mode
+      until: cnpg_new_primary.rc == 0 and cnpg_new_primary.stdout == item.to
+      retries: 30
+      delay: 10
+      changed_when: false
+      loop: "{{ cnpg_switchovers }}"
+      loop_control:
+        label: "{{ item.cluster }} -> {{ item.to }}"
+
+    - name: Wait for CNPG clusters healthy after switchover
+      ansible.builtin.include_tasks: ops-upgrade-cluster-cnpg-health.yaml
+      when: cnpg_switchovers | length > 0
+
+# RESTORE
+- name: Restore CNPG primaries to their recorded home nodes
+  when: cnpg_action == 'restore'
+  block:
+    - name: Wait for CNPG clusters healthy before restore
+      ansible.builtin.include_tasks: ops-upgrade-cluster-cnpg-health.yaml
+
+    - name: Pick a replica on the home node for each moved primary
+      ansible.builtin.set_fact:
+        cnpg_restores: >-
+          {%- set out = [] -%}
+          {%- for h in cnpg_home_primaries | default([]) -%}
+          {%- set cur = cnpg_instances | selectattr('ns', 'equalto', h.ns)
+                | selectattr('cluster', 'equalto', h.cluster)
+                | selectattr('role', 'equalto', 'primary') | list -%}
+          {%- if cur and (cur | first).node != h.node -%}
+          {%- set targets = cnpg_instances | selectattr('ns', 'equalto', h.ns)
+                | selectattr('cluster', 'equalto', h.cluster)
+                | selectattr('role', 'equalto', 'replica') | selectattr('ready')
+                | selectattr('node', 'equalto', h.node) | list -%}
+          {%- set _ = out.append({'ns': h.ns, 'cluster': h.cluster, 'from': (cur | first).pod,
+                'to': (targets | first).pod if targets else '', 'to_node': h.node}) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Display planned CNPG restores
+      ansible.builtin.debug:
+        msg: >-
+          {{ cnpg_restores | map('to_json') | list
+             if cnpg_restores | length > 0
+             else 'All CNPG primaries are on their recorded home nodes' }}
+
+    # Post-flight safety net: warn instead of failing, the cluster is healthy either way
+    - name: Warn about primaries that can't be restored
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: no ready replica on {{ item.to_node }} for {{ item.cluster }};
+          primary stays on {{ item.from }}
+      loop: "{{ cnpg_restores | selectattr('to', 'equalto', '') | list }}"
+      loop_control:
+        label: "{{ item.cluster }}"
+
+    - name: Promote replica on home node (switchover)
+      ansible.builtin.command: kubectl cnpg promote -n {{ item.ns }} {{ item.cluster }} {{ item.to }}
+      changed_when: true
+      loop: "{{ cnpg_restores | rejectattr('to', 'equalto', '') | list }}"
+      loop_control:
+        label: "{{ item.cluster }}: {{ item.from }} -> {{ item.to }} ({{ item.to_node }})"
+
+    - name: Wait for restored primaries to take over
+      ansible.builtin.command: >-
+        kubectl get cluster -n {{ item.ns }} {{ item.cluster }}
+        -o jsonpath={.status.currentPrimary}
+      register: cnpg_restored_primary
+      check_mode: false
+      when: not ansible_check_mode  # the promote above is skipped in check mode
+      until: cnpg_restored_primary.rc == 0 and cnpg_restored_primary.stdout == item.to
+      retries: 30
+      delay: 10
+      changed_when: false
+      loop: "{{ cnpg_restores | rejectattr('to', 'equalto', '') | list }}"
+      loop_control:
+        label: "{{ item.cluster }} -> {{ item.to }}"
+
+    - name: Wait for CNPG clusters healthy after restore
+      ansible.builtin.include_tasks: ops-upgrade-cluster-cnpg-health.yaml
+
+    - name: Get CNPG cluster status
+      ansible.builtin.command: kubectl get cluster --all-namespaces
+      register: cnpg_cluster_status
+      check_mode: false
+      changed_when: false
+      failed_when: false
+
+    - name: Display CNPG cluster status
+      ansible.builtin.debug:
+        msg: "{{ cnpg_cluster_status.stdout_lines }}"
+
+# HEALTH
+- name: Wait for CNPG clusters healthy
+  ansible.builtin.include_tasks: ops-upgrade-cluster-cnpg-health.yaml
+  when: cnpg_action == 'health'

@@ -1,0 +1,75 @@
+---
+# CNPG Cluster Health Wait
+# Waits until every CNPG cluster is in a healthy state with all instances
+# ready and no switchover in progress (currentPrimary == targetPrimary).
+# On timeout: interactive runs must type 'continue' to go on; anything else,
+# or a non-interactive run, fails.
+#
+# Included by ops-upgrade-cluster-cnpg.yaml (cnpg_action: health and inside
+# switchover/restore). Kept separate so those includes don't have to set
+# cnpg_action, which would also change the enclosing block's when condition.
+#
+# Parameters:
+#   cnpg_health_retries / cnpg_health_delay (default 60 x 10s)
+
+- name: Set CNPG health defaults
+  ansible.builtin.set_fact:
+    cnpg_health_retries: "{{ cnpg_health_retries | default(60) }}"
+    cnpg_health_delay: "{{ cnpg_health_delay | default(10) }}"
+    interactive_mode: "{{ interactive_mode | default(hostvars['localhost']['interactive_mode'] | default(true)) }}"
+
+- name: Wait for CNPG clusters healthy
+  block:
+    - name: Wait for every CNPG cluster to be healthy
+      ansible.builtin.shell: |
+        set -o pipefail
+        fields='{.metadata.namespace}/{.metadata.name}|{.status.phase}|{.status.readyInstances}|{.spec.instances}'
+        fields="$fields"'|{.status.currentPrimary}|{.status.targetPrimary}'
+        # Capture first: in a pipeline, awk would hide a failed kubectl call
+        out=$(kubectl get cluster --all-namespaces -o jsonpath="{range .items[*]}$fields{\"\\n\"}{end}") || exit 1
+        printf '%s\n' "$out" | awk -F'|' 'NF && ($2 != "Cluster in healthy state" || $3 != $4 || $5 != $6) { print }'
+      args:
+        executable: /bin/bash
+      register: cnpg_unhealthy
+      check_mode: false
+      until: cnpg_unhealthy.rc == 0 and cnpg_unhealthy.stdout == ""
+      retries: "{{ cnpg_health_retries | int }}"
+      delay: "{{ cnpg_health_delay | int }}"
+      changed_when: false
+
+    - name: CNPG clusters healthy
+      ansible.builtin.debug:
+        msg: "All CNPG clusters healthy (all instances ready, no switchover in progress)"
+
+  rescue:
+    - name: Show CNPG cluster status after timeout
+      ansible.builtin.command: kubectl get cluster --all-namespaces
+      register: cnpg_status_timeout
+      check_mode: false
+      changed_when: false
+      failed_when: false
+
+    - name: Display CNPG cluster status after timeout
+      ansible.builtin.debug:
+        msg: "{{ cnpg_status_timeout.stdout_lines | default([]) }}"
+
+    # Unlike pods-ready, Enter does not continue: going on with a degraded
+    # database cluster can leave it without a primary at the next drain.
+    - name: Operator decision on CNPG health timeout
+      ansible.builtin.pause:
+        prompt: |
+
+          CNPG clusters not healthy after the wait timeout
+          (namespace/name|phase|ready|instances|currentPrimary|targetPrimary):
+          {{ cnpg_unhealthy.stdout | default(cnpg_unhealthy.stderr | default('(unable to retrieve)'), true) }}
+
+          Type 'continue' to proceed anyway; anything else aborts.
+      register: cnpg_health_decision
+      when: interactive_mode | bool
+
+    - name: Abort on CNPG health timeout
+      ansible.builtin.fail:
+        msg: "CNPG clusters not healthy after timeout"
+      when: >-
+        not (interactive_mode | bool) or
+        cnpg_health_decision.user_input | lower != 'continue'

@@ -8,7 +8,8 @@
 #        and, on the opnsense pair, opnsense itself)
 #   0a.  (pve11 only) Migrate opnsense pve11 -> pve12
 #   0b.  (pve11 only) ping google.com + [PAUSE] confirm network OK
-#   1.   Drain k3s node
+#   0c.  Switch CNPG primaries on the k3s node to replicas on other nodes
+#   1.   Drain k3s node (also moves its MetalLB L2 IPs and checks they answer)
 #   1b.  Post-drain pod snapshot + [PAUSE] confirm drain acceptable
 #   2.   Ubuntu apt dist-upgrade on the k3s VM
 #   3.   k3s in-place version install (skip-start)
@@ -20,7 +21,9 @@
 #   6a.  Start this node's discovered VMs/LXCs back up (needed before k3s mounts)
 #   6b.  Start k3s VM
 #   7.   Wait for k3s node Ready
-#   8.   Uncordon k3s node + wait for pods ready (operator prompt on timeout)
+#   8.   Uncordon k3s node (re-allows MetalLB announcements) + wait for pods
+#        ready (operator prompt on timeout)
+#   8b.  Wait for all CNPG clusters healthy (replicas on this node caught up)
 #   9.   (pve11 only) Migrate opnsense pve12 -> pve11
 #   9b.  (pve11 only) ping google.com, display result (no pause — this is the
 #        last pair in the hardcoded order, so there's nothing left to confirm
@@ -63,7 +66,8 @@
           {% if is_opnsense_pair %}
           0a. Migrate opnsense {{ opnsense_home_node }} -> {{ opnsense_failover_node }}
           {% endif %}
-          1. Drain k3s node {{ k3s_node }}
+          0c. Switch CNPG primaries off {{ k3s_node }}
+          1. Drain k3s node {{ k3s_node }}, then move its MetalLB L2 IPs off
           2. Ubuntu apt dist-upgrade on {{ k3s_node }}
           {% if k3s_target_version | default('') | length > 0 %}
           3. k3s install {{ k3s_target_version }} on {{ k3s_node }}
@@ -74,7 +78,7 @@
           5. Upgrade Proxmox node {{ pve_node }} (apt + reboot)
           6. Start k3s VM {{ k3s_node }}
           7. Wait for k3s node Ready
-          8. Uncordon k3s node {{ k3s_node }}
+          8. Uncordon k3s node {{ k3s_node }}, wait for CNPG clusters healthy
           {% if is_opnsense_pair %}
           9. Migrate opnsense {{ opnsense_failover_node }} -> {{ opnsense_home_node }}
           {% endif %}
@@ -241,6 +245,13 @@
             - interactive_mode | bool
             - post_migrate_away_confirm.user_input | lower in ['n', 'no']
 
+        # STEP 0c: controlled CNPG switchover, so the drain doesn't hit the
+        # primary PDBs (0 disruptions) or force an unplanned failover
+        - name: Switch CNPG primaries off {{ k3s_node }}
+          ansible.builtin.include_tasks: ops-upgrade-cluster-cnpg.yaml
+          vars:
+            cnpg_action: switchover
+
         # STEP 1: drain
         - name: Drain k3s node
           ansible.builtin.include_tasks: ops-upgrade-cluster-k3s.yaml
@@ -368,6 +379,13 @@
           ansible.builtin.include_tasks: ops-upgrade-cluster-k3s.yaml
           vars:
             k3s_action: uncordon
+
+        # STEP 8b: replicas on this node must be streaming again before the
+        # next pair, which may switch primaries onto them
+        - name: Wait for CNPG clusters healthy after {{ k3s_node }}
+          ansible.builtin.include_tasks: ops-upgrade-cluster-cnpg.yaml
+          vars:
+            cnpg_action: health
 
         # STEP 9: opnsense migration back (only on pve11 pair)
         - name: Migrate opnsense back to {{ opnsense_home_node }}
