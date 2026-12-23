@@ -387,6 +387,16 @@ from_local settings let nodes learn the Thread mesh routes that OTBRs advertise.
 `playbooks/ops-configure-k3s-node.yaml` applies only these node settings, without
 the rest of the common role.
 
+On `pve` hosts the common role sets the SATA link power management policy
+(`roles/common/tasks/pve.yaml`, `pve_sata_lpm_policy`, default
+`max_performance`). Under `min_power_with_partial` (the kernel's mobile LPM
+default here) some SATA SSDs drop their link between commands, which shows up
+as `hard resetting link` errors and ~30s stalled Ceph OSD I/O. A udev rule in
+`/etc/udev/rules.d/60-sata-lpm.rules` covers boot; it only matches SCSI hosts
+that expose `link_power_management_policy`, so HBAs and USB hosts are skipped.
+A udev `add` rule doesn't fire on a running system, so the role also writes the
+policy to sysfs at runtime for any host not already on it.
+
 ### Storage Architecture
 
 - **SMB mounts**: Media storage available to k3s_prod hosts at `/mnt/smb_media`

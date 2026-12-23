@@ -6,3 +6,27 @@
     state: latest
     update_cache: true
   when: inventory_hostname in groups['pve']
+
+- name: Set SATA link power management policy at boot
+  ansible.builtin.copy:
+    dest: /etc/udev/rules.d/60-sata-lpm.rules
+    content: |
+      # Managed by Ansible (common role). Only matches SCSI hosts that expose
+      # link_power_management_policy (AHCI); HBAs and USB hosts are skipped.
+      ACTION=="add", SUBSYSTEM=="scsi_host", ATTR{link_power_management_policy}=="?*", ATTR{link_power_management_policy}="{{ pve_sata_lpm_policy }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Read current SATA link power management policies
+  ansible.builtin.shell: grep -H . /sys/class/scsi_host/host*/link_power_management_policy || true
+  register: pve_sata_lpm_current
+  changed_when: false
+  check_mode: false
+
+- name: Apply SATA link power management policy at runtime
+  ansible.builtin.shell: "echo {{ pve_sata_lpm_policy }} > {{ item.split(':')[0] }}"
+  loop: "{{ pve_sata_lpm_current.stdout_lines | reject('search', ':' ~ pve_sata_lpm_policy ~ '$') | list }}"
+  loop_control:
+    label: "{{ item }}"
+  changed_when: true

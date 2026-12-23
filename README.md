@@ -248,6 +248,10 @@ ls playbooks/ops-*.yaml
 - **Unified update architecture**: Single playbook for all K3s application updates
 - **Per-host node_exporter collectors**: Set `node_exporter_extra_collectors`
   (e.g. `['drm']` for AMD GPU load/VRAM) in the inventory
+- **SATA link power management on Proxmox**: A udev rule plus a runtime apply set
+  `pve_sata_lpm_policy` (default `max_performance`) on every SCSI host that
+  exposes the attribute, avoiding link resets on SSDs that misbehave under
+  aggressive link power saving
 - **Optional system updates**: Add `-e apt_dist_upgrade=true` to any playbook using
   common role (also runs a best-effort zinit and zinit plugin update)
 - **Centralized alert management**: Control alerts across Graylog, Alertmanager,

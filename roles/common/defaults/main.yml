@@ -28,3 +28,9 @@ k3s_node_uplink_interface: eth0
 ceph_client_name: cephfs-ubuntu
 ceph_secret_file: cephfs-ubuntu.secret
 ceph_upstream_release: tentacle
+
+# SATA link power management policy on Proxmox hosts (udev rule plus runtime
+# apply, only on SCSI hosts that expose the attribute). Aggressive policies
+# such as min_power_with_partial make some SATA SSDs drop their link between
+# commands, causing link resets and stalled I/O.
+pve_sata_lpm_policy: max_performance
