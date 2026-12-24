@@ -4,6 +4,8 @@
 #
 # Variables:
 #   apt_dist_upgrade_reboot: true (default) — set false to skip reboot (e.g. cluster upgrade shuts down VM instead)
+#     k3s_prod hosts are never rebooted here, whatever this is set to: an undrained node hangs
+#     in shutdown on its Ceph mounts. Use ops-upgrade-cluster.yaml, which drains first.
 #   interactive_mode: true (default) — prompt before killing stranded apt/dpkg lock holders; false kills automatically. See check-apt-lock.yaml
 #   apt_lock_stale_minutes: 5 (default) — informational threshold shown in the lock-holder prompt
 
@@ -46,10 +48,20 @@
     path: /var/run/reboot-required
   register: common_reboot_required_file
 
+- name: Report reboot left pending on k3s node
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} needs a reboot but was NOT rebooted, because it is a k3s node
+      and has not been drained. Reboot it with playbooks/ops-upgrade-cluster.yaml.
+  when:
+    - common_reboot_required_file.stat.exists
+    - inventory_hostname in groups['k3s_prod'] | default([])
+
 - name: Reboot if required
   ansible.builtin.reboot:
-    msg: "Reboot initiated by Ansible for kernel updates"
+    msg: "Reboot initiated by Ansible after package updates"
     reboot_timeout: 3600
   when:
     - common_reboot_required_file.stat.exists
+    - inventory_hostname not in groups['k3s_prod'] | default([])
     - apt_dist_upgrade_reboot | default(true) | bool

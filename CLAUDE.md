@@ -193,6 +193,11 @@ ignored. The plugin update always reports `ok` because zinit re-downloads
 every snippet on each run, so its output can't show whether anything changed. Every dist-upgrade path gets it:
 `apt_dist_upgrade=true`, `ops-upgrade-server.yaml`, and the cluster upgrade.
 
+`apt-dist-upgrade.yaml` reboots when `/var/run/reboot-required` exists, which any
+package can trigger (e.g. `libc6`), not just a kernel. It never reboots `k3s_prod`
+hosts: an undrained node hangs in shutdown on its Ceph mounts. It reports the
+pending reboot instead; use `ops-upgrade-cluster.yaml`, which drains first.
+
 ## Architecture
 
 ### Repository Structure
