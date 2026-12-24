@@ -30,6 +30,12 @@
     msg: "cnpg_action must be one of: record, switchover, health, restore"
   when: cnpg_action not in ['record', 'switchover', 'health', 'restore']
 
+# Wait before gathering: a replica that is still starting would be recorded as
+# not ready, and the switchover/restore would then skip it as a target.
+- name: Wait for CNPG clusters healthy before {{ cnpg_action }}
+  ansible.builtin.include_tasks: ops-upgrade-cluster-cnpg-health.yaml
+  when: cnpg_action in ['switchover', 'restore']
+
 # GATHER instance + node state (every action except health)
 - name: Gather CNPG instance state
   when: cnpg_action != 'health'
@@ -95,9 +101,6 @@
 - name: Switch CNPG primaries off the node
   when: cnpg_action == 'switchover'
   block:
-    - name: Wait for CNPG clusters healthy before switchover
-      ansible.builtin.include_tasks: ops-upgrade-cluster-cnpg-health.yaml
-
     - name: Pick a replica target for each primary on the node
       ansible.builtin.set_fact:
         cnpg_switchovers: >-
@@ -158,9 +161,6 @@
 - name: Restore CNPG primaries to their recorded home nodes
   when: cnpg_action == 'restore'
   block:
-    - name: Wait for CNPG clusters healthy before restore
-      ansible.builtin.include_tasks: ops-upgrade-cluster-cnpg-health.yaml
-
     - name: Pick a replica on the home node for each moved primary
       ansible.builtin.set_fact:
         cnpg_restores: >-
