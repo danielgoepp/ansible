@@ -7,10 +7,10 @@ kernel cleanup, or mounts.
 
 ## Kernel Cleanup
 
-`playbooks/ops-cleanup-kernels.yaml` targets the `ubuntu` group only
-(`serial: 1`, stops on first failure). `k3s_prod`, `pve`, `rpi`, `lxc`, and
-`ui_protect` are deliberately excluded. Plain `apt autoremove` is not enough on
-these hosts, for two reasons:
+`playbooks/ops-cleanup-kernels.yaml` targets the `ubuntu` and `k3s_prod` groups
+(`serial: 1`, stops on first failure). `pve`, `rpi`, `lxc`, and `ui_protect` are
+deliberately excluded. It never reboots, so k3s nodes need no drain. Plain
+`apt autoremove` is not enough on these hosts, for two reasons:
 
 - The GA meta-packages (`linux-virtual`, `linux-image-generic`, etc.) depend on
   the old 6.x kernel and reinstall each new 6.x build on dist-upgrade, so they

@@ -167,18 +167,21 @@ ansible-playbook playbooks/ops-maintenance-mode-single.yaml \
 
 ### Kernel Cleanup
 
-Removes old kernels from Ubuntu servers that have moved to the HWE kernel. The
-GA kernel meta-packages are removed (so old-series kernels stop being pulled in
-on upgrade), every kernel package below the minimum major version is purged,
-and leftover config-only kernel entries are cleaned up. The running kernel and
-one previous kernel of the current series are kept. Only the `ubuntu` group is
-targeted; hosts not running a new enough kernel fail the safety check and are
-left untouched.
+Removes old kernels from Ubuntu servers and k3s nodes that have moved to the HWE
+kernel. The GA kernel meta-packages are removed (so old-series kernels stop
+being pulled in on upgrade), every kernel package below the minimum major
+version is purged, and leftover config-only kernel entries are cleaned up. The
+running kernel and one previous kernel of the current series are kept. Only the
+`ubuntu` and `k3s_prod` groups are targeted, and nothing is rebooted. Hosts not
+running a new enough kernel fail the safety check and are left untouched.
 
 ```bash
-# Preview, then run across all Ubuntu servers (one host at a time)
+# Preview, then run across all targeted hosts (one host at a time)
 ansible-playbook playbooks/ops-cleanup-kernels.yaml --check
 ansible-playbook playbooks/ops-cleanup-kernels.yaml
+
+# Only the k3s nodes
+ansible-playbook playbooks/ops-cleanup-kernels.yaml -l k3s_prod
 
 # Single host, or a different minimum kernel major version (default: 7)
 ansible-playbook playbooks/ops-cleanup-kernels.yaml -l dev

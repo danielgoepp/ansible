@@ -1,5 +1,5 @@
 ---
-# Remove old, unused kernels from Ubuntu servers that have moved to the HWE kernel
+# Remove old, unused kernels from Ubuntu servers and k3s nodes that have moved to the HWE kernel
 #
 # The GA kernel meta-packages (linux-virtual, linux-image-generic, ...) keep the
 # old 6.x kernel installed and pull in every new 6.x build on dist-upgrade, so
@@ -8,8 +8,8 @@
 # kernel_cleanup_min_major, autoremoves (which keeps the running kernel plus one
 # previous 7.x as a fallback), and purges leftover config-only (rc) entries.
 #
-# Scope is the ubuntu group only. k3s_prod, pve, rpi, lxc, and ui_protect are
-# intentionally not targeted.
+# Scope is the ubuntu and k3s_prod groups. pve, rpi, lxc, and ui_protect are
+# intentionally not targeted. It never reboots, so k3s nodes need no drain.
 #
 # Safety: a host is skipped with a failure unless it is running a kernel of at
 # least kernel_cleanup_min_major and has the HWE meta-package installed. Ubuntu's
@@ -18,6 +18,7 @@
 # Usage:
 #   Local:  ansible-playbook playbooks/ops-cleanup-kernels.yaml
 #           ansible-playbook playbooks/ops-cleanup-kernels.yaml -l dev
+#           ansible-playbook playbooks/ops-cleanup-kernels.yaml -l k3s_prod
 #           ansible-playbook playbooks/ops-cleanup-kernels.yaml --check --diff
 #   AWX:    Run as job template (no additional configuration required)
 #
@@ -25,8 +26,8 @@
 #   kernel_cleanup_min_major: 7 (default) — minimum running kernel major version
 #                             (AWX: awx_kernel_cleanup_min_major)
 
-- name: Remove old kernels from Ubuntu servers
-  hosts: ubuntu
+- name: Remove old kernels from Ubuntu servers and k3s nodes
+  hosts: ubuntu:k3s_prod
   become: true
   serial: 1
   max_fail_percentage: 0
