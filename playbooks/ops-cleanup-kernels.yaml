@@ -8,8 +8,8 @@
 # kernel_cleanup_min_major, autoremoves (which keeps the running kernel plus one
 # previous 7.x as a fallback), and purges leftover config-only (rc) entries.
 #
-# Scope is the ubuntu group only. k3s_prod (still on 6.x by design), pve, rpi,
-# lxc, and ui_protect are intentionally not targeted.
+# Scope is the ubuntu group only. k3s_prod, pve, rpi, lxc, and ui_protect are
+# intentionally not targeted.
 #
 # Safety: a host is skipped with a failure unless it is running a kernel of at
 # least kernel_cleanup_min_major and has the HWE meta-package installed. Ubuntu's
