@@ -263,13 +263,18 @@ ls playbooks/ops-*.yaml
 
 ## Documentation
 
-- **[CLAUDE.md](CLAUDE.md)**: AI assistant working instructions, plus
-  playbook behavior/internals not covered here
+- **[CLAUDE.md](CLAUDE.md)**: AI assistant working instructions
 - **[ANSIBLE.md](ANSIBLE.md)**: Detailed technical documentation and
   architecture
 - **[docs/runbook-cluster-upgrade.md](docs/runbook-cluster-upgrade.md)**:
   Operator checklist for a cluster upgrade maintenance window, both via
   Ansible and manual fallback
+- **[docs/cluster-upgrade-internals.md](docs/cluster-upgrade-internals.md)**:
+  How the cluster upgrade and alert management work internally
+- **[docs/host-configuration.md](docs/host-configuration.md)**: Host-level
+  setup and the reasons behind it (kernels, shell, services, storage)
+- **[docs/k3s-updates.md](docs/k3s-updates.md)**: How k3s, Calico and
+  application updates work, including the Vault upgrade workflow
 
 ## Repository Structure
 
@@ -295,8 +300,7 @@ ls playbooks/ops-*.yaml
 │   ├── ui-network/         # UniFi Network controller
 │   └── ui-protect/         # UniFi Protect
 ├── tasks/                  # Reusable task modules
-├── files/                  # Static configuration files
-└── host_vars/              # Host-specific overrides
+└── files/                  # Static configuration files
 ```
 
 ## Requirements

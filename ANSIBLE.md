@@ -40,7 +40,6 @@ ansible/
 │           ├── common.yml           # Common variables
 │           ├── k3s_applications.yml # K3s application definitions
 │           └── vault.yml            # Encrypted secrets (ansible-vault)
-├── host_vars/            # Host-specific variables
 └── ansible.cfg           # Ansible configuration
 ```
 
@@ -130,7 +129,7 @@ Reusable task files in `tasks/`:
 - **Cluster upgrade tasks** (`ops-upgrade-cluster-*`):
   - Alert management (graylog, alertmanager, uptime-kuma)
   - Ceph noout management
-  - CNPG maintenance mode
+  - CNPG primary switchover and health checks
   - Node drain and health checks
   - K3s, Proxmox, and VM operations
   - Paired node upgrade orchestration
@@ -163,10 +162,11 @@ when: ansible_hostname != 'adambalm'
 
 ### SMB Mounts
 
-- **Media**: `/mnt/smb_media` - Available on all hosts (except adambalm)
+- **Media**: `/mnt/smb_media` - Only on k3s_prod hosts
 - **Kopia-HDD**: `/mnt/kopia-hdd` - Only on k3s_prod hosts
+- **Backups**: `/mnt/backups` - Raspberry Pis (except probepi)
 
-### Ceph Mounts (k3s_prod only)
+### Ceph Mounts (k3s_prod, backup, dev and smb)
 
 - `/mnt/k3s-prod-data` - Production Kubernetes data
 - `/mnt/k3s-lab-data` - Lab Kubernetes data
@@ -193,8 +193,7 @@ when: ansible_hostname != 'adambalm'
 ### Access Control
 
 - Root access for system tasks (`become: true`)
-- User-specific tasks run as `dang` user (`become: false`,
-  `remote_user: dang`)
+- User-specific tasks run as the `dang` user (`become_user: dang`)
 - Sensitive operations excluded from `adambalm` host
 
 ## Operational Features
@@ -225,13 +224,14 @@ Raspberry Pi playbook includes automatic reboot handling:
 
 ## Common Patterns
 
-### Multi-Play Structure
+### Play Structure
 
-Playbooks often have multiple plays:
+SSH playbooks have a single play with `become: true` that applies one or more
+roles:
 
-1. System-level tasks (`become: true`)
-2. User-level tasks (`become: false`, `remote_user: dang`)
-3. Service-specific tasks with conditionals
+1. System-level tasks run as root
+2. User-level tasks switch user with `become_user`
+3. Service-specific tasks use conditionals
 
 ### Package Management
 

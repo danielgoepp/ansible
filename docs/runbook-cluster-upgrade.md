@@ -3,7 +3,8 @@
 Operator checklist for a maintenance window covering Proxmox, the k3s-prod
 Ubuntu VMs, and k3s itself. This is the "what I actually do, in order" list,
 and the reference for the playbook's commands and options. For internal
-behavior and pause counts see [`CLAUDE.md`](../CLAUDE.md#cluster-upgrade).
+behavior and pause counts see
+[`cluster-upgrade-internals.md`](cluster-upgrade-internals.md#cluster-upgrade).
 
 Use the **Ansible** section for a normal run. Use the **Manual** section only
 if Ansible/AWX itself is unavailable, or you need to pick up a step by hand
